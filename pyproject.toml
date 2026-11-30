@@ -1,6 +1,6 @@
 [project]
 name = "dasy"
-version = "0.1.29"
+version = "0.2.0b1"
 description = "an evm lisp"
 authors = [{name = "z80", email = "z80@ophy.xyz"}]
 requires-python = ">=3.11, <3.12"
