@@ -11,7 +11,6 @@ from vyper.compiler.phases import CompilerData as VyperCompilerData
 from vyper.compiler.settings import Settings
 from vyper import warnings as vy_warnings
 
-
 EXAMPLES = sorted(
     Path(__file__).resolve().parent.parent.joinpath("examples").glob("*.dasy")
 )

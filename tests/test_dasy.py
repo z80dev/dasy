@@ -3,7 +3,6 @@ import dasy
 import boa
 from boa.contracts.vyper.vyper_contract import VyperContract
 
-
 # def test_merkle():
 #     leaf3 = 0xdca3326ad7e8121bf9cf9c12333e6b2271abe823ec9edfe42f813b1e768fa57b
 #     leaf_bytes = leaf3.to_bytes(32, 'big')
@@ -86,22 +85,18 @@ def test_include():
 
 
 def test_call_internal():
-    c = compile_src(
-        """
+    c = compile_src("""
     (defn _getX [] :uint256 :internal 4)
     (defn useX [] :uint256 :external
       (+ 2 (self/_getX)))
-    """
-    )
+    """)
     assert c.useX() == 6
 
 
 def test_pure_fn():
-    c = compile_src(
-        """
+    c = compile_src("""
     (defn pureX [:uint256 x] :uint256 [:external :pure] x)
-    """
-    )
+    """)
     assert c.pureX(6) == 6
 
 
@@ -115,30 +110,25 @@ def test_constructor():
 
 
 def test_if():
-    c = compile_src(
-        """
+    c = compile_src("""
     (defn absValue [:uint256 x y] :uint256 [:external :pure]
       (if (>= x y)
          (return (- x y))
-         (return (- y x))))"""
-    )
+         (return (- y x))))""")
     assert c.absValue(4, 7) == 3
 
 
 def test_if_expr():
-    c = compile_src(
-        """
+    c = compile_src("""
     (defn absValue [:uint256 x y] :uint256 [:external :pure]
       (if (>= x y)
           (- x y)
-          (- y x)))"""
-    )
+          (- y x)))""")
     assert c.absValue(4, 7) == 3
 
 
 def test_struct():
-    c = compile_src(
-        """
+    c = compile_src("""
     (defstruct Person
         age :uint256
         name (string 100))
@@ -151,31 +141,27 @@ def test_struct():
       mPers)
     (defn literalPerson [] Person :external
       (Person :age 100 :name "Foo"))
-    """
-    )
+    """)
     assert c.person()[0] == 12
     assert c.memoryPerson() == (10, "")
     assert c.literalPerson() == (100, "Foo")
 
 
 def test_arrays():
-    c = compile_src(
-        """
+    c = compile_src("""
     (defvars nums (public (array :uint256 10)))
     (defn __init__ [] :external
       (doto self/nums
         (set-at 0 5)
         (set-at 1 10))
       )
-    """
-    )
+    """)
     assert c.nums(0) == 5
     assert c.nums(1) == 10
 
 
 def test_map():
-    c = compile_src(
-        """
+    c = compile_src("""
     (defvars myMap (public (hash-map :address :uint256))
             owner (public :address))
     (defn __init__ [] :external
@@ -183,8 +169,7 @@ def test_map():
       (set-at! self/myMap [msg/sender] 10))
     (defn getOwnerNum [] :uint256 :external
      (get-at! self/myMap [msg/sender]))
-    """
-    )
+    """)
     assert c.myMap("0x8B4de256180CFEC54c436A470AF50F9EE2813dbB") == 0
     assert c.myMap(c.owner()) == 10
     assert c.getOwnerNum() == 10
@@ -193,15 +178,13 @@ def test_map():
 def test_reference_types():
     settings = Settings(evm_version="cancun")
     with anchor_settings(settings):
-        c = compile_src(
-            """
+        c = compile_src("""
         (defvar nums (array :uint256 10))
         (defn memoryArrayVal [] '(:uint256 :uint256) :external
         (defvar arr (array :uint256 10) self/nums)
         (set-at arr 1 12)
         '((get-at arr 0) (get-at arr 1)))
-        """
-        )
+        """)
         assert c.memoryArrayVal() == (0, 12)
 
         d = compile("examples/reference_types.dasy")
@@ -220,15 +203,13 @@ def test_dynarrays():
 
 
 def test_expr_wrap():
-    c = compile_src(
-        """
+    c = compile_src("""
     (defvar owner (public :address))
     (defvar nums (public (dyn-array :uint256 3)))
     (defn test [] :external
       (set self/owner msg/sender)
       (.append self/nums 1))
-    """
-    )
+    """)
     c.test()
 
 
@@ -385,35 +366,29 @@ def test_enums():
 
 
 def test_in():
-    c = compile_src(
-        """
+    c = compile_src("""
     (defn foo [] :bool :external
       (return (in 3 [1 2 3])))
     (defn bar [] :bool :external
-      (return (notin 3 [1 2 3])))"""
-    )
+      (return (notin 3 [1 2 3])))""")
     assert c.foo()
     assert not c.bar()
 
 
 def test_return_variable():
-    c = compile_src(
-        """
+    c = compile_src("""
     (defvar x (public :uint256))
     (defn foo [] :uint256 :external
       (def x :uint256 5)
       (return x))
-        """
-    )
+        """)
 
 
 def test_usub():
-    c = compile_src(
-        """
+    c = compile_src("""
         (defn foo [:int256 x] :int256 :external
             (return (usub x)))
-        """
-    )
+        """)
 
     assert c.foo(10) == -10
 
