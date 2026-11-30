@@ -3,6 +3,7 @@ import ast as py_ast
 from typing import Union, Optional
 
 import hy
+from vyper.compiler.settings import OptimizationLevel
 import vyper.ast.nodes as vy_nodes
 from hy import models
 
@@ -213,6 +214,30 @@ def parse_call(expr, context: ParseContext, wrap_expr=False):
             return call_node
 
 
+def parse_optimization_level(level: str) -> OptimizationLevel:
+    """Parse an optimization level as the vyper CLI does: 1/2/3/s or a level name."""
+    level = level.lower()
+    if level in ("1", "2", "3"):
+        level = "o" + level
+    elif level == "s":
+        level = "os"
+    return OptimizationLevel.from_string(level)
+
+
+def parse_pragma(expr) -> dict:
+    """Translate `(pragma :name [value])` into vyper `Settings` fields."""
+    match tuple(expr[1:]):
+        case (models.Keyword(name="evm-version"), version):
+            return {"evm_version": str(version)}
+        case (models.Keyword(name="optimize"), models.Integer() as level):
+            return {"optimize": parse_optimization_level(str(int(level)))}
+        case (models.Keyword(name="optimize"), level):
+            return {"optimize": parse_optimization_level(str(level))}
+        case (models.Keyword(name="experimental-codegen"),):
+            return {"experimental_codegen": True}
+    raise DasyParseError(f"Unsupported pragma: {hy.repr(expr)}")
+
+
 def parse_node(
     node: Union[
         models.Expression,
@@ -239,10 +264,8 @@ def parse_node(
             # Handle empty expressions
             if len(node) == 0:
                 return None
-            # check for pragma and set settings
             if node[0] == models.Symbol("pragma"):
-                if node[1] == models.Keyword("evm-version"):
-                    return {"evm_version": str(node[2])}
+                return parse_pragma(node)
             ast_node = parse_expr(node, context)
         case models.Integer(node):
             ast_node = build_node(vy_nodes.Int, value=int(node))

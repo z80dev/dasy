@@ -1,6 +1,9 @@
 from dasy import compiler
+from dasy.parser.parse import parse_optimization_level
 from vyper.compiler import OUTPUT_FORMATS as VYPER_OUTPUT_FORMATS
+from vyper.compiler.settings import Settings
 import argparse
+import json
 import sys
 import logging
 import difflib
@@ -72,7 +75,7 @@ def get_expanded_forms(src: str, filepath: str = None):
     return "\n\n".join(pretty(f) for f in expanded)
 
 
-format_help = """Format to print, one or more of:
+format_help = """Format to print, one or more of (comma-separated):
 bytecode (default) - Deployable bytecode
 bytecode_runtime   - Bytecode at runtime
 abi                - ABI in JSON format
@@ -84,6 +87,7 @@ devdoc             - Natspec developer documentation
 combined_json      - All of the above format options combined as single JSON output
 layout             - Storage layout of a Vyper contract
 ast                - AST in JSON format
+annotated_ast      - Type-annotated AST in JSON format (input to vyper-hol's checker)
 external_interface - External (Dasy) interface of a contract, used for outside contract calls
 vyper_interface    - External (Vyper) interface of a contract, used for outside contract calls
 opcodes            - List of opcodes as a string
@@ -123,6 +127,19 @@ def main():
         help="Override EVM version (e.g., cancun, paris)",
     )
     parser.add_argument(
+        "-O",
+        "--optimize",
+        metavar="LEVEL",
+        default=None,
+        help="Optimization level: 1 (lowering-only, the formally verified level),\n"
+        "2/gas (default), 3 (aggressive), s/codesize, or none",
+    )
+    parser.add_argument(
+        "--experimental-codegen",
+        action="store_true",
+        help="Compile through vyper's Venom IR pipeline",
+    )
+    parser.add_argument(
         "--verbose", action="store_true", help="Enable verbose logging (DEBUG)"
     )
     parser.add_argument(
@@ -153,59 +170,63 @@ def main():
             print(key)
         return
 
+    translate_map = {
+        "abi_python": "abi",
+        "json": "abi",
+        "ast": "ast_dict",
+        "annotated_ast": "annotated_ast_dict",
+        "ir_json": "ir_dict",
+        "interface": "external_interface",
+    }
+    # Accept aliases and canonical names at input
+    valid_inputs = set(OUTPUT_FORMATS.keys()) | set(translate_map.keys()) | {"expand"}
+    requested_formats = args.format.split(",") if args.format != "expand" else []
+    for requested in requested_formats:
+        if translate_map.get(requested, requested) not in OUTPUT_FORMATS:
+            # Provide helpful suggestions
+            suggestions = difflib.get_close_matches(requested, list(valid_inputs), n=3)
+            msg = (
+                f"Unrecognized output format '{requested}'.\n"
+                f"Valid options: {', '.join(sorted(valid_inputs))}."
+            )
+            if suggestions:
+                msg += f"\nDid you mean: {', '.join(suggestions)}?"
+            raise DasyUsageError(msg)
+
     # Read source code
     filepath = None
     if args.filename != "":
         filepath = args.filename
         with open(args.filename, "r") as f:
             src = f.read()
-            # Allow CLI to override EVM version via pragma appended last (wins over earlier pragmas)
-            if args.evm_version and not args.filename.endswith(".vy"):
-                src = src + f"\n(pragma :evm-version {args.evm_version})\n"
     else:
         for line in sys.stdin:
             src += line
-        if args.evm_version:
-            src = src + f"\n(pragma :evm-version {args.evm_version})\n"
 
     # Handle "expand" format specially (doesn't need full compilation)
     if args.format == "expand":
         print(get_expanded_forms(src, filepath))
         return
 
-    # Full compilation for other formats
-    if filepath and filepath.endswith(".vy"):
-        data = compiler.CompilerData(
-            src, contract_name=filepath.split("/")[-1].split(".")[0]
-        )
-    elif filepath:
-        # Pass the filepath so macros like include! resolve relative paths correctly
-        data = compiler.compile(src, name=filepath.split(".")[0], filepath=filepath)
-    else:
-        data = compiler.compile(src, name="StdIn")
+    # CLI flags take precedence over source pragmas
+    settings = Settings(
+        evm_version=args.evm_version,
+        optimize=parse_optimization_level(args.optimize) if args.optimize else None,
+        experimental_codegen=True if args.experimental_codegen else None,
+    )
 
-    translate_map = {
-        "abi_python": "abi",
-        "json": "abi",
-        "ast": "ast_dict",
-        "ir_json": "ir_dict",
-        "interface": "external_interface",
-    }
-    # Accept aliases and canonical names at input
-    valid_inputs = set(OUTPUT_FORMATS.keys()) | set(translate_map.keys()) | {"expand"}
-    output_format = translate_map.get(args.format, args.format)
-    if output_format in OUTPUT_FORMATS:
-        print(OUTPUT_FORMATS[output_format](data))
+    # Full compilation for other formats
+    if filepath:
+        # Pass the filepath so macros like include! resolve relative paths correctly
+        data = compiler.compile_file(filepath, settings=settings)
     else:
-        # Provide helpful suggestions
-        suggestions = difflib.get_close_matches(args.format, list(valid_inputs), n=3)
-        msg = (
-            f"Unrecognized output format '{args.format}'.\n"
-            f"Valid options: {', '.join(sorted(valid_inputs))}."
-        )
-        if suggestions:
-            msg += f"\nDid you mean: {', '.join(suggestions)}?"
-        raise DasyUsageError(msg)
+        data = compiler.compile(src, name="StdIn", settings=settings)
+
+    for requested in requested_formats:
+        out = OUTPUT_FORMATS[translate_map.get(requested, requested)](data)
+        if isinstance(out, (dict, list)) and requested != "abi_python":
+            out = json.dumps(out)
+        print(out)
 
 
 if __name__ == "__main__":

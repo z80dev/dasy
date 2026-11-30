@@ -95,10 +95,17 @@ def emit_stmt(s: n.AST, indent: int = 0) -> List[str]:
 
 def emit_module_vyper(mod: n.Module) -> str:
     lines: List[str] = []
-    # Pragma (EVM version)
-    evm_version = getattr(getattr(mod, "settings", None), "evm_version", None)
-    if evm_version:
-        lines.append(f"#pragma evm-version {evm_version}")
+    # Pragmas (EVM version, compilation pipeline)
+    settings = getattr(mod, "settings", None)
+    pragmas = []
+    if evm_version := getattr(settings, "evm_version", None):
+        pragmas.append(f"#pragma evm-version {evm_version}")
+    if optimize := getattr(settings, "optimize", None):
+        pragmas.append(f"#pragma optimize {optimize}")
+    if getattr(settings, "experimental_codegen", None):
+        pragmas.append("#pragma experimental-codegen")
+    if pragmas:
+        lines.extend(pragmas)
         lines.append("")
     # Events first
     for node in mod.body:

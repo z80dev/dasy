@@ -3,12 +3,12 @@ name = "dasy"
 version = "0.1.29"
 description = "an evm lisp"
 authors = [{name = "z80", email = "z80@ophy.xyz"}]
-requires-python = ">=3.10, <3.12"
+requires-python = ">=3.11, <3.12"
 dependencies = [
         "hy>=1.1.0",
     "hyrule>=0.6.0",
     # Target a single supported Vyper version (no shims)
-    "vyper==0.4.3",
+    "vyper==0.5.0b2",
     "eth-abi>=4.0.0",
     "eth-typing>=3.2.0",
     "py-evm>=0.6.1a2",
@@ -18,7 +18,6 @@ readme = "README.md"
 keywords = ["evm", "vyper", "lisp", "smart-contracts", "ethereum", "compiler"]
 classifiers = [
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Intended Audience :: Developers",
     "Topic :: Software Development :: Compilers",
@@ -34,7 +33,12 @@ Documentation = "https://github.com/dasylang/dasy#readme"
 dev = [
     "pytest>=8.0.0",
     "black>=22.8.0",
+    "titanoboa",
 ]
+
+[tool.uv.sources]
+# titanoboa's vyper 0.5 support is unreleased on PyPI
+titanoboa = { git = "https://github.com/vyperlang/titanoboa", rev = "710369bdec0e2a4cf29bde52802bba0c02eeb190" }
 
 [build-system]
 requires = ["hatchling"]

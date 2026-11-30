@@ -110,6 +110,18 @@ def emit_stmt_dasy(s: n.AST, indent: int = 0) -> List[str]:
 
 def emit_module_dasy(mod: n.Module) -> str:
     lines: List[str] = []
+    # Pragmas (EVM version, compilation pipeline)
+    settings = getattr(mod, "settings", None)
+    pragmas = []
+    if evm_version := getattr(settings, "evm_version", None):
+        pragmas.append(f'(pragma :evm-version "{evm_version}")')
+    if optimize := getattr(settings, "optimize", None):
+        pragmas.append(f"(pragma :optimize {optimize})")
+    if getattr(settings, "experimental_codegen", None):
+        pragmas.append("(pragma :experimental-codegen)")
+    if pragmas:
+        lines.extend(pragmas)
+        lines.append("")
     # Events
     for node in mod.body:
         if isinstance(node, n.EventDef):
@@ -286,13 +298,6 @@ def main():
         src = sys.stdin.read()
         mod = vast.parse_to_ast(src, source_id=0)
     out = emit_module_dasy(mod)
-    # Preserve pragma if present in source
-    import re
-
-    m = re.search(r"pragma\s+evm-version\s+([A-Za-z0-9_\-]+)", src)
-    if m:
-        evm = m.group(1)
-        out = f'(pragma :evm-version "{evm}")\n\n' + out
     if args.check:
         # Try compiling with Dasy compiler to ensure validity
         try:

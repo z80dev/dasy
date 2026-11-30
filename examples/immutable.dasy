@@ -2,8 +2,8 @@
 (defvar MY_IMMUTABLE (immutable uint256))
 
 (defn __init__ [[_val uint256]] :external
-  (set OWNER msg/sender)
-  (set MY_IMMUTABLE _val))
+  (set self/OWNER msg/sender)
+  (set self/MY_IMMUTABLE _val))
 
 (defn getMyImmutable [] uint256 [:external :view]
-  MY_IMMUTABLE)
+  self/MY_IMMUTABLE)

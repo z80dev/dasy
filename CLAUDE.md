@@ -39,8 +39,8 @@ uv run black dasy/ tests/
 # Install for development (creates .venv automatically)
 uv sync
 
-# Install with dev dependencies
-uv sync --dev
+# Install with dev dependencies (titanoboa comes from git, see [tool.uv.sources])
+uv sync --extra dev
 
 # Install in editable mode (already handled by uv sync)
 # uv automatically installs the project in editable mode
@@ -89,6 +89,6 @@ uv run dasy examples/hello_world.dasy -f vyper_interface
 
 ### Important Notes
 
-- The project requires Python 3.10-3.11 (as specified in pyproject.toml)
-- EVM version can be set via pragma in Dasy files
+- The project requires Python 3.11 and Vyper 0.5.0b2 (as specified in pyproject.toml)
+- EVM version, optimization level and Venom codegen can be set via pragma in Dasy files
 - The language is in pre-alpha - core language features are still being developed
