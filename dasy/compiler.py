@@ -1,5 +1,7 @@
+import dataclasses
 import logging
 from pathlib import Path
+from typing import Optional
 from vyper.compiler.output import (
     build_abi_output,
     build_asm_output,
@@ -13,7 +15,6 @@ from vyper.compiler.output import (
 )
 from vyper.compiler.settings import Settings, anchor_settings
 from dasy.parser import parse_src
-from dasy.parser.utils import filename_to_contract_name
 from vyper.compiler.input_bundle import FileInput
 from vyper.compiler.phases import CompilerData as VyperCompilerData
 
@@ -80,37 +81,23 @@ class CompilerData(VyperCompilerData):
     def layout(self):
         return build_layout_output(self)
 
-    @property
-    def source_map(self):
-        """Source map for debugging - required by titanoboa"""
-        if not hasattr(self, "_source_map"):
-            # Generate source map using vyper's output module
-            from vyper.compiler.output import build_source_map_output
 
-            try:
-                self._source_map = build_source_map_output(self)
-                # Vyper 0.4.2 stores tuples (source_id, node_id) in pc_ast_map
-                # Titanoboa expects pc_raw_ast_map with actual AST nodes
-                if "pc_ast_map" in self._source_map:
-                    # For compatibility with titanoboa, just provide an empty mapping
-                    # This prevents crashes but won't give accurate source locations
-                    self._source_map["pc_raw_ast_map"] = {}
-            except Exception as e:
-                logger.debug(f"Source map generation failed: {e}")
-                # Provide minimal structure expected by titanoboa
-                self._source_map = {
-                    "pc_raw_ast_map": {},
-                    "pc_ast_map": {},
-                    "source_map": {},
-                }
-        return self._source_map
+def _explicit_settings(settings: Settings) -> dict:
+    return {
+        field.name: value
+        for field in dataclasses.fields(settings)
+        if (value := getattr(settings, field.name)) is not None
+    }
 
 
 def generate_compiler_data(
-    src: str, name="DasyContract", filepath: str = None
+    src: str,
+    name="DasyContract",
+    filepath: str = None,
+    settings: Optional[Settings] = None,
 ) -> CompilerData:
     logger.debug(f"generate_compiler_data: name={name}, filepath={filepath}")
-    (ast, settings) = parse_src(src, filepath)
+    ast, pragma_settings = parse_src(src, filepath)
 
     # Log AST structure
     logger.debug(f"Parsed AST type: {type(ast).__name__}")
@@ -128,10 +115,14 @@ def generate_compiler_data(
                     if hasattr(child, "value"):
                         logger.debug(f"      Value type: {type(child.value).__name__}")
 
-    settings = Settings(**settings)
+    # explicitly passed settings (e.g. CLI flags) take precedence over pragmas
+    if settings is not None:
+        pragma_settings.update(_explicit_settings(settings))
+    settings = Settings(**pragma_settings)
+    # keep the module's settings in sync so vyper sees no pragma/CLI conflict
+    ast.settings = settings
     logger.debug(f"Settings: {settings}")
 
-    # Create a FileInput object for Vyper 0.4.3
     path = filepath or f"{name}.dasy"
     file_input = FileInput(
         contents=src,
@@ -160,21 +151,28 @@ def generate_compiler_data(
 
 
 def compile(
-    src: str, name="DasyContract", include_abi=True, filepath: str = None
+    src: str,
+    name="DasyContract",
+    include_abi=True,
+    filepath: str = None,
+    settings: Optional[Settings] = None,
 ) -> CompilerData:
-    data = generate_compiler_data(src, name, filepath)
+    data = generate_compiler_data(src, name, filepath, settings)
     return data
 
 
-def compile_file(filepath: str) -> CompilerData:
+def compile_file(filepath: str, settings: Optional[Settings] = None) -> CompilerData:
     path = Path(filepath)
     name = path.stem
     # name = ''.join(x.capitalize() for x in name.split('_'))
     with path.open() as f:
         src = f.read()
         if filepath.endswith(".vy"):
-            return CompilerData(src, contract_name=filename_to_contract_name(filepath))
-        return compile(src, name=name, filepath=filepath)
+            file_input = FileInput(
+                contents=src, source_id=0, path=path, resolved_path=path
+            )
+            return CompilerData(file_input, settings=settings)
+        return compile(src, name=name, filepath=filepath, settings=settings)
 
 
 def generate_abi(src: str) -> list:

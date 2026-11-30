@@ -279,11 +279,11 @@
 2  (defvar MY_IMMUTABLE (immutable :uint256))
 3  
 4  (defn __init__ [:uint256 _val] :external
-5    (set OWNER msg/sender)
-6    (set MY_IMMUTABLE _val))
+5    (set self/OWNER msg/sender)
+6    (set self/MY_IMMUTABLE _val))
 7  
 8  (defn getMyImmutable [] :uint256 [:external :pure]
-9    MY_IMMUTABLE)
+9    self/MY_IMMUTABLE)
 ```
 
 

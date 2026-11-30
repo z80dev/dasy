@@ -89,11 +89,11 @@ class TestReadmeExamples:
 ;; Compile-time constant
 (defconst MAX_SUPPLY uint256 1000000)
 
-;; Immutable (set once in constructor)
+;; Immutable (set once in constructor, read through self like storage)
 (defvar OWNER (immutable address))
 
 (defn __init__ [] :external
-  (set OWNER msg/sender))
+  (set self/OWNER msg/sender))
 """
         dasy.compile(src)
 

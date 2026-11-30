@@ -11,4 +11,4 @@ from .parser.compat import parse_node_compat, parse_expr_compat
 parse_node_legacy = parse_node_compat
 parse_expr_legacy = parse_expr_compat
 
-__version__ = "0.1.29"
+__version__ = "0.2.0b1"

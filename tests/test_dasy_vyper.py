@@ -3,8 +3,10 @@
 This module runs the same tests from test_dasy.py through:
 1. dasy2vyper: Dasy -> Vyper source -> compiled with Vyper
 2. roundtrip: Dasy -> Vyper source -> Dasy source -> compiled with Dasy
+3. venom_o1: Dasy compiled through Venom at -O1, the formally verified pipeline
 
-This ensures that the conversion tools produce functionally equivalent code.
+This ensures that the conversion tools produce functionally equivalent code,
+and that Dasy contracts behave identically under the verified pipeline.
 """
 
 import pytest
@@ -22,7 +24,7 @@ from pathlib import Path
 from boa.contracts.vyper.vyper_contract import VyperContract
 import vyper.ast as vast
 import dasy
-
+from tests.test_pipeline import VENOM_O1
 
 # ============================================================================
 # Compilation helpers for dasy2vyper mode
@@ -90,6 +92,21 @@ def _compile_file_roundtrip(filename: str, *args) -> VyperContract:
 
 
 # ============================================================================
+# Compilation helpers for the Venom -O1 pipeline (Dasy compiled directly)
+# ============================================================================
+
+
+def _compile_src_venom_o1(src: str, *args) -> VyperContract:
+    return VyperContract(dasy.compile(src, settings=VENOM_O1), *args)
+
+
+def _compile_file_venom_o1(filename: str, *args) -> VyperContract:
+    base = Path(__file__).resolve().parent.parent
+    path = (base / filename).resolve()
+    return VyperContract(dasy.compile_file(str(path), settings=VENOM_O1), *args)
+
+
+# ============================================================================
 # Parametrized tests
 # ============================================================================
 
@@ -119,4 +136,12 @@ def test_all_against_roundtrip(monkeypatch, test_fn):
     monkeypatch.setattr(td, "compile_src", _compile_src_roundtrip)
     monkeypatch.setattr(td, "compile", _compile_file_roundtrip)
     # Run the original test function
+    test_fn()
+
+
+@pytest.mark.parametrize("test_fn", _test_functions, ids=_test_ids)
+def test_all_against_venom_o1(monkeypatch, test_fn):
+    """Run all tests with contracts compiled through the Venom -O1 pipeline."""
+    monkeypatch.setattr(td, "compile_src", _compile_src_venom_o1)
+    monkeypatch.setattr(td, "compile", _compile_file_venom_o1)
     test_fn()

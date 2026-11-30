@@ -9,7 +9,6 @@ from vyper.compiler.input_bundle import FileInput
 from dasy.compiler import CompilerData as DasyCompilerData
 from vyper.compiler.settings import Settings
 
-
 EXAMPLES = sorted(
     Path(__file__).resolve().parent.parent.joinpath("examples").glob("*.dasy")
 )

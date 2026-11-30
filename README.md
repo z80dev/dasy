@@ -2,8 +2,8 @@
 
 **A Lisp for the EVM that compiles to Vyper**
 
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
-[![Vyper 0.4.3](https://img.shields.io/badge/vyper-0.4.3-purple.svg)](https://github.com/vyperlang/vyper)
+[![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/downloads/)
+[![Vyper 0.5.0b2](https://img.shields.io/badge/vyper-0.5.0b2-purple.svg)](https://github.com/vyperlang/vyper)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 > *The Dasypeltis, gansi, is considered an egg-eating snake. Their diet consists of all forms of eggs considering they have no teeth in which to eat living prey with.*
@@ -39,6 +39,7 @@ Dasy is an experimental smart contract programming language in the Lisp family. 
 - [Tools](#tools)
   - [dasy2vyper](#dasy2vyper)
   - [vyper2dasy](#vyper2dasy)
+- [Formally Verified Compilation](#formally-verified-compilation)
 - [Complete Examples](#complete-examples)
 - [CLI Reference](#cli-reference)
 - [Framework Integration](#framework-integration)
@@ -52,7 +53,7 @@ Dasy is an experimental smart contract programming language in the Lisp family. 
 # Clone and install
 git clone https://github.com/dasylang/dasy.git
 cd dasy
-uv sync --dev
+uv sync --extra dev
 
 # Compile your first contract
 uv run dasy examples/hello_world.dasy
@@ -138,7 +139,7 @@ git clone https://github.com/dasylang/dasy.git
 cd dasy
 
 # Install with development dependencies
-uv sync --dev
+uv sync --extra dev
 
 # Run dasy
 uv run dasy examples/hello_world.dasy
@@ -254,11 +255,11 @@ decimal
 ;; Compile-time constant
 (defconst MAX_SUPPLY uint256 1000000)
 
-;; Immutable (set once in constructor)
+;; Immutable (set once in constructor, read through self like storage)
 (defvar OWNER (immutable address))
 
 (defn __init__ [] :external
-  (set OWNER msg/sender))
+  (set self/OWNER msg/sender))
 ```
 
 ### Functions
@@ -700,6 +701,41 @@ This is useful for:
 
 ---
 
+## Formally Verified Compilation
+
+Vyper's Venom pipeline at `-O1` has a machine-checked compiler-correctness proof in HOL4 ([vyper-hol](https://github.com/verifereum/vyper-hol); [theorem statements](https://sequent.inc/research/vyper-compiler/)). Dasy can compile through exactly that pipeline, from the CLI, from source, or from Python:
+
+```bash
+uv run dasy --experimental-codegen -O 1 examples/ERC20.dasy
+```
+
+```clojure
+(pragma :experimental-codegen)
+(pragma :optimize 1)
+```
+
+```python
+from vyper.compiler.settings import OptimizationLevel, Settings
+dasy.compile(src, settings=Settings(experimental_codegen=True, optimize=OptimizationLevel.O1))
+```
+
+Under that pipeline a Dasy contract compiles to the same bytecode as the Vyper source `dasy2vyper` emits for it (checked for every contract in `examples/` by `tests/test_pipeline.py`). To check a Dasy contract with vyper-hol, emit its Vyper and give vyper-hol the compiler output it expects:
+
+```bash
+uv run dasy2vyper MyContract.dasy > MyContract.vy   # carries the (pragma ...) forms over
+vyper -f bytecode_runtime MyContract.vy             # same bytecode as `dasy -f bytecode_runtime`
+vyper -f annotated_ast,layout MyContract.vy > MyContract.jsonl
+```
+
+What the proof does and does not cover:
+
+- It is about vyper-hol's HOL definition of the compiler, which follows vyper at the commit in vyper-hol's `VYPER_PIN` (v0.5.0b1 at the time of writing) and is compared with it byte for byte on test contracts. Dasy targets v0.5.0b2, which adds fixes on top of that commit, several of them found by the proof work.
+- Single-module contracts only, Venom at `-O1` only. The default pipeline (legacy codegen at `-O2`) and multi-module imports are not covered.
+- Its hypotheses include that vyper-hol's contract checker (`check_contract`) accepts the contract.
+- Dasy's own front end (reader, macros, AST construction) is not verified. The bytecode comparison above is what ties a Dasy contract to the Vyper program the proof talks about.
+
+---
+
 ## Complete Examples
 
 ### ERC20 Token
@@ -802,18 +838,24 @@ This is useful for:
 ## CLI Reference
 
 ```
-dasy [-h] [-f FORMAT] [--evm-version VERSION] [--verbose] [--quiet] [--version] [filename]
+dasy [-h] [-f FORMAT] [--evm-version VERSION] [-O LEVEL] [--experimental-codegen]
+     [--verbose] [--quiet] [--version] [filename]
 
 Arguments:
-  filename              Dasy source file to compile
+  filename                Dasy (or Vyper) source file to compile; stdin if omitted
 
 Options:
-  -h, --help            Show help message
-  -f, --format FORMAT   Output format (see below)
-  --evm-version VERSION Override EVM version (e.g., cancun, paris)
-  --verbose             Enable debug logging
-  --quiet               Suppress logs (errors only)
-  --version             Show version number
+  -h, --help              Show help message
+  -f, --format FORMAT     Output format(s), comma-separated (see below)
+  --evm-version VERSION   Override EVM version (e.g., cancun, paris)
+  -O, --optimize LEVEL    1 (lowering-only, the formally verified level), 2/gas
+                          (default), 3, s/codesize, or none
+  --experimental-codegen  Compile through vyper's Venom IR pipeline
+  --verbose               Enable debug logging
+  --quiet                 Suppress logs (errors only)
+  --version               Show version number
+
+CLI flags override the matching `(pragma ...)` forms in the source.
 
 Output Formats:
   bytecode (default)    Deployable bytecode
@@ -823,6 +865,7 @@ Output Formats:
   external_interface    Dasy interface definition
   ir                    Intermediate representation
   ast                   AST in JSON format
+  annotated_ast         Type-annotated AST in JSON format
   expand                Macro-expanded forms (for debugging)
   opcodes               EVM opcodes as string
   layout                Storage layout
@@ -880,7 +923,7 @@ Contributions are welcome! Please feel free to submit issues and pull requests.
 ```bash
 git clone https://github.com/dasylang/dasy.git
 cd dasy
-uv sync --dev
+uv sync --extra dev
 ```
 
 ### Running Tests

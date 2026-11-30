@@ -19,7 +19,6 @@ from dasy.tools.vyper2dasy import emit_module_dasy
 from dasy.compiler import CompilerData as DasyCompilerData
 import vyper.ast as vast
 
-
 # ============================================================================
 # Compilation helpers for each mode
 # ============================================================================

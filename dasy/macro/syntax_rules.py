@@ -6,7 +6,6 @@ from hy import models
 
 from .syntax import Syntax
 
-
 ELLIPSIS = models.Symbol("...")
 
 
